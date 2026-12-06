@@ -25,11 +25,15 @@ def render_lesson_page(session: str = '', *, title: str = '', premises: str = ''
     enter += field('student', '学员姓名', student, required=True, limit=80)
     review = ('<form method="get" action="/review"><input type="hidden" name="role" value="teacher">'
               + field('number', '提交号', required=True, limit=24) + '<button>查阅固定件</button></form>')
+    round_claim = ('<form method="get" action="/commentary"><input type="hidden" name="role" value="teacher">'
+                   + field('number', '讲评号（J-000001）', required=True, limit=24)
+                   + '<button>复领验单与证条</button></form>')
     content += ('<div class="grid"><section class="panel"><h2>教师开题</h2>'
                 + post_form('/open', 'teacher', publish, '开放题版') + '</section>'
                 + '<section class="panel"><h2>学员领题</h2>'
                 + post_form('/enter', 'student', enter, '进入草稿')
-                + '<h2>按号复阅</h2>' + review + '</section></div>')
+                + '<h2>按号复阅</h2>' + review
+                + '<h2>按讲评号复领分条</h2>' + round_claim + '</section></div>')
     return Page(render_layout('数学讲习班', content, role), '422 Unprocessable Entity' if error else '200 OK')
 
 

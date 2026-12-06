@@ -39,6 +39,20 @@ python3 -B -m web.application serve --db workshop.sqlite3 --port 8000
 
 编辑器提供新增子块、移块、录入、改名、删除及替换假设、填写、修改及移动步骤的原生表单。业务输入不合法时返回具体错误，未知草稿或步骤返回 404。来源已终止时，已有的正式依据继续留存以供诊断。
 
+## 分条讲评与独立核验
+
+教师在复阅页勾选同一已交卷的 2–8 个步骤，`POST /review/round`（教师视图，字段 `number` 与重复字段 `round_steps`）开一轮讲评；轮内步号按卷内顺序编号，与勾选先后无关。发行页与复领页为 `GET /commentary/J-000001?role=teacher`（讲评号 `J-` 六位顺序号），提供只含讲评号、轮内步号、结论、规则的匿名证条代码与一张验单；`GET /commentary/{号}/manifest` 与 `GET /commentary/{号}/slips/{槽位}` 可分别下载。发行产物冻结入库，改稿或重启后按讲评号复领完全一致。
+
+讲评员使用事先可信保存的验单，在**独立核验站**逐条录入证条代码，该站有独立数据库且不访问证题台或原卷：
+
+```sh
+python3 -B -m commentary.verify_server init --db verify.sqlite3
+python3 -B -m commentary.verify_server serve --host 127.0.0.1 --port 8010 --db verify.sqlite3
+# 首页 http://127.0.0.1:8010/ ；载入验单 POST /verify/load；录入证条 POST /verify/bench/<token>/check
+```
+
+单条验真后提示待第二条；两张不同的同轮证条均验过后，按交卷冻结件实际采用的声明发生记录判同源或异源（同名同式的不同前提算异源）。错轮、代码篡改、同一证条重复充两条均拒绝比较。材料不含学员、原声明号、块路径、备注或未到证条内容，详见 REVIEW.md。
+
 ## 回归和演练
 
 在控制台物化后的项目根目录运行 `python3 -B check_project.py`。该入口执行 `tests` 包下的完整 unittest 套件。也可用 `python3 -B -m unittest discover` 直接运行套件。

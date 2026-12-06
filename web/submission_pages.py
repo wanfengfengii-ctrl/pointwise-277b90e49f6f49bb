@@ -3,6 +3,7 @@ from collections import defaultdict
 from reasoning.rules import RULE_LABELS
 from submission.eligibility import submit_draft
 from submission.review import review_submission
+from web.commentary_pages import render_round_selection
 from web.layout import Page, field, h, href, link, render_layout, render_messages, render_provenance
 from web.proof_editor import render_proof_editor
 
@@ -22,13 +23,18 @@ def render_receipt(receipt, draft_id: int, role: str) -> Page:
     return Page(render_layout('已交卷', body, role), '201 Created', review_url)
 
 
-def render_review(result, role: str) -> Page:
+def render_review(result, role: str, *, error: str = '', status: str = '200 OK') -> Page:
     search = ('<form method="get" action="/review"><input type="hidden" name="role" value="teacher">'
               + field('number', '提交号', result.number, required=True, limit=24) + '<button>复阅</button></form>')
     proof = result.proof
     if proof is None:
-        error = render_messages(['找不到该提交号。'], error=True, code='receipt_missing') if result.number else ''
-        return Page(render_layout('复阅交卷件', search + error, role), '404 Not Found' if result.number else '200 OK')
+        if error:
+            missing = render_messages([error], error=True, code='round_create_failed')
+            return Page(render_layout('复阅交卷件', search + missing, role), status)
+        if result.number:
+            missing = render_messages(['找不到该提交号。'], error=True, code='receipt_missing')
+            return Page(render_layout('复阅交卷件', search + missing, role), '404 Not Found')
+        return Page(render_layout('复阅交卷件', search, role), '200 OK')
     problem = proof.problem
     parts = [f'<section class="panel" data-review="{h(result.number)}" data-frozen-revision="{proof.revision}" '
              f'data-frozen-problem="{problem["id"]}"><h2>{h(problem["title"])}</h2>',
@@ -36,6 +42,9 @@ def render_review(result, role: str) -> Page:
              '<p>前提 ' + ('，'.join(f'<code>{h(value)}</code>' for value in problem['premises']) or '无') + '</p>',
              f'<p>结论 <code>{h(problem["conclusion"])}</code></p>',
              '<p>规则 ' + '、'.join(h(RULE_LABELS[rule]) for rule in problem['rules']) + '</p></section>']
+    if error:
+        parts.append(render_messages([error], error=True, code='round_create_failed'))
+    parts.append(render_round_selection(proof, result.number))
     by_block = defaultdict(list)
     for step in proof.steps:
         by_block[step['block_id']].append(step)
@@ -57,7 +66,7 @@ def render_review(result, role: str) -> Page:
                          f'<p>{h(RULE_LABELS[step["rule"]])} · {origin}</p>'
                          f'<p class="note">{h(step["note"])}</p></article>')
         parts.append('</section>')
-    return Page(render_layout(f'复阅 {result.number}', search + ''.join(parts), role))
+    return Page(render_layout(f'复阅 {result.number}', search + ''.join(parts), role), status)
 
 
 def handle_submit(db, request, draft_id: int) -> Page:

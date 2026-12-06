@@ -34,6 +34,8 @@ class Page:
     body: str
     status: str = '200 OK'
     location: str | None = None
+    content_type: str = 'text/html; charset=utf-8'
+    headers: tuple[tuple[str, str], ...] = ()
 
 
 def h(value) -> str:

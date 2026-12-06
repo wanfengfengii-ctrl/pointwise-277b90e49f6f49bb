@@ -13,12 +13,20 @@ from draft.blocks import initialize_blocks
 from draft.revisions import initialize_revisions
 from draft.steps import initialize_steps
 from draft.workspace import initialize_workspace, read_workspace
+from commentary.rounds import initialize_commentary
 from lesson.enrollment import enter_session, initialize_enrollments
 from lesson.problems import ProblemSpec
 from lesson.sessions import get_open_session, initialize_sessions, open_session
 from lesson.versions import initialize_versions
 from reasoning.references import initialize_references
 from submission.records import initialize_records
+from submission.review import review_submission
+from web.commentary_pages import (
+    handle_manifest_export,
+    handle_round_claim,
+    handle_create_round,
+    handle_slip_export,
+)
 from web.layout import Page, href, identifier, link, render_layout, render_messages
 from web.lesson_pages import handle_enter, handle_open, render_lesson_page
 from web.proof_editor import handle_check, handle_edit, render_proof_editor
@@ -27,6 +35,9 @@ from web.submission_pages import handle_review, handle_submit
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'sample' / 'workshop.json'
 DRAFT_ROUTE = re.compile(r'/draft/([0-9]+)(?:/(edit|check|submit)|/steps/([0-9]+)/choose)?')
+COMMENTARY_ROUTE = re.compile(
+    r'/commentary(?:/(J-[0-9]{6,19})?(?:/(manifest)|/slips/([0-9]{1,2}))?)?$'
+)
 MAX_FORM_BYTES = 262144
 
 
@@ -67,7 +78,7 @@ def initialize_database(path) -> None:
     with closing(_connection(path)) as db, _transaction(db, write=True):
         for initialize in (initialize_versions, initialize_sessions, initialize_workspace, initialize_blocks,
                            initialize_assumptions, initialize_steps, initialize_revisions, initialize_enrollments,
-                           initialize_references, initialize_records):
+                           initialize_references, initialize_records, initialize_commentary):
             initialize(db)
         db.execute('''CREATE TABLE IF NOT EXISTS seed_samples (
             sample_key TEXT PRIMARY KEY, draft_id INTEGER NOT NULL REFERENCES drafts(id)
@@ -128,6 +139,25 @@ def _dispatch(db, request: RequestContext) -> Page:
         if role != roles[path]:
             return _error('403 Forbidden', '请切换到该操作对应的课堂视图。', role)
         return handlers[path](db, request)
+    if path == '/review/round' and method == 'POST':
+        if role != 'teacher':
+            return _error('403 Forbidden', '请切换到教师视图开讲评。', role)
+        review_result = review_submission(db, request.one('number'))
+        return handle_create_round(db, request, review_result)
+    commentary_route = COMMENTARY_ROUTE.fullmatch(path)
+    if commentary_route is not None:
+        if method != 'GET':
+            return _error('405 Method Not Allowed', '此操作的请求方法不正确。', role)
+        if role != 'teacher':
+            return _error('403 Forbidden', '请切换到教师视图复领讲评件。', role)
+        round_text = commentary_route.group(1) or ''
+        export_kind = commentary_route.group(2)
+        slot_text = commentary_route.group(3)
+        if export_kind == 'manifest':
+            return handle_manifest_export(db, round_text)
+        if slot_text is not None:
+            return handle_slip_export(db, round_text, int(slot_text))
+        return handle_round_claim(db, request, round_text)
     route = DRAFT_ROUTE.fullmatch(path)
     if route is None:
         return _error('404 Not Found', '找不到这个页面。', role)
@@ -171,8 +201,10 @@ def create_app(path):
                     raise
                 page = _error('503 Service Unavailable', '工作台正忙，请保留此页并稍后重试。', request.role)
         payload = page.body.encode('utf-8')
-        headers = [('Content-Type', 'text/html; charset=utf-8'), ('Content-Length', str(len(payload))),
+        headers = [('Content-Type', page.content_type), ('Content-Length', str(len(payload))),
                    ('Cache-Control', 'no-store')]
+        for name, value in page.headers:
+            headers.append((name, value))
         if page.location is not None:
             headers.append(('Location', page.location))
         start_response(page.status, headers)
