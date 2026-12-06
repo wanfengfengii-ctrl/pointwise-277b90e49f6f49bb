@@ -1,0 +1,9 @@
+{
+  "key": "qinghe-sat-paper-01",
+  "session": "qinghe-sat",
+  "student": "林禾",
+  "title": "从合取中取出左支",
+  "premises": ["Q & P"],
+  "conclusion": "Q",
+  "rules": ["reiterate", "and-elim"]
+}
